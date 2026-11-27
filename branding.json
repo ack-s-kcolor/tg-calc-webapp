@@ -3,6 +3,7 @@
     {
       "name": "Кубки",
       "unit": "total",
+      "options": [],
       "tiers": [
         {
           "upTo": 100,
@@ -21,24 +22,31 @@
     {
       "name": "Брелки",
       "unit": "piece",
+      "options": [
+        {
+          "name": "установка цепочки",
+          "price": 10
+        }
+      ],
       "tiers": [
         {
           "upTo": 100,
-          "price": 100
+          "price": 80
         },
         {
           "upTo": 500,
-          "price": 75
+          "price": 55
         },
         {
           "upTo": 1000,
-          "price": 50
+          "price": 30
         }
       ]
     },
     {
       "name": "Брендирование продукции",
       "unit": "total",
+      "options": [],
       "tiers": [
         {
           "upTo": 10,
