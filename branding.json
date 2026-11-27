@@ -2,32 +2,25 @@
   "products": [
     {
       "name": "Кубки",
+      "unit": "total",
       "tiers": [
         {
-          "upTo": 10,
-          "price": 0
-        },
-        {
-          "upTo": 50,
-          "price": 0
-        },
-        {
           "upTo": 100,
-          "price": 0
+          "price": 80
         },
         {
-          "upTo": 300,
-          "price": 0
+          "upTo": 500,
+          "price": 55
         },
         {
           "upTo": 1000,
-          "price": 0
+          "price": 30
         }
-      ],
-      "unit": "total"
+      ]
     },
     {
       "name": "Брелки",
+      "unit": "piece",
       "tiers": [
         {
           "upTo": 100,
@@ -41,11 +34,11 @@
           "upTo": 1000,
           "price": 50
         }
-      ],
-      "unit": "piece"
+      ]
     },
     {
       "name": "Брендирование продукции",
+      "unit": "total",
       "tiers": [
         {
           "upTo": 10,
@@ -67,8 +60,7 @@
           "upTo": 1000,
           "price": 0
         }
-      ],
-      "unit": "total"
+      ]
     }
   ]
 }
