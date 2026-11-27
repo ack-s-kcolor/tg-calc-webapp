@@ -332,8 +332,8 @@
 <!-- БРЕНДИРОВАНИЕ -->
 <div class="section" id="section-brand">
   <div class="hint" style="margin-top:0;">
-    Цена печати для калькулятора «Кубки, брелки, брендирование». Для каждого вида изделия задайте фиксированную
-    цену печати за весь тираж по диапазонам: «до N шт включительно». Для тиража больше последнего диапазона
+    Цена печати для калькулятора «Кубки, брелки, брендирование». Для каждого вида изделия выберите, как задана цена — за весь тираж или за 1 шт., и укажите её
+    по диапазонам: «до N шт включительно». Для тиража больше последнего диапазона
     берётся последний. Материал и резка считаются как в обычном заказе, здесь их задавать не нужно.
     В калькуляторе цену печати можно поменять вручную для конкретного заказа.
   </div>
@@ -1026,11 +1026,15 @@ function renderBrand() {
     const delType = document.createElement("button");
     delType.className = "danger"; delType.textContent = "Удалить вид";
     delType.onclick = () => { if (confirm("Удалить «" + (p.name || "без названия") + "»?")) { brandData.splice(pi, 1); renderBrand(); } };
-    head.appendChild(nameIn); head.appendChild(delType);
+    const unitSel = document.createElement("select");
+    unitSel.innerHTML = '<option value="total">цена за весь тираж</option><option value="piece">цена за 1 шт.</option>';
+    unitSel.value = p.unit === "piece" ? "piece" : "total";
+    unitSel.onchange = () => { p.unit = unitSel.value; renderBrand(); };
+    head.appendChild(nameIn); head.appendChild(unitSel); head.appendChild(delType);
     wrap.appendChild(head);
     const table = document.createElement("table");
     table.style.width = "100%";
-    table.innerHTML = "<thead><tr><th>Тираж, шт</th><th>До, шт (включительно)</th><th>Печать за весь тираж, руб.</th><th></th></tr></thead>";
+    table.innerHTML = "<thead><tr><th>Тираж, шт</th><th>До, шт (включительно)</th><th>" + (p.unit === "piece" ? "Печать, руб. за 1 шт." : "Печать за весь тираж, руб.") + "</th><th></th></tr></thead>";
     const tb = document.createElement("tbody");
     const labels = [];
     const updateLabels = () => {
@@ -1084,6 +1088,7 @@ document.getElementById("fileInputBrand").addEventListener("change", (e) => {
       if (!parsed || !Array.isArray(parsed.products)) throw new Error("bad");
       brandData = parsed.products.map(p => ({
         name: p.name || "",
+        unit: p.unit === "piece" ? "piece" : "total",
         tiers: (Array.isArray(p.tiers) ? p.tiers : []).map(t => ({ upTo: t.upTo, price: t.price }))
       }));
       renderBrand();
@@ -1103,7 +1108,7 @@ document.getElementById("downloadBrand").onclick = () => {
       .filter(t => t.upTo > 0)
       .sort((a, b) => a.upTo - b.upTo)
       .filter(t => !seen.has(t.upTo) && seen.add(t.upTo));
-    return { name: p.name.trim(), tiers };
+    return { name: p.name.trim(), unit: p.unit === "piece" ? "piece" : "total", tiers };
   });
   const blob = new Blob([JSON.stringify({ products }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);

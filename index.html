@@ -411,7 +411,7 @@ function applyOrderPayload(payload) {
     multi: true // после загрузки всегда разрешаем добавлять ещё компоненты
   };
   if (payload.branding && payload.branding.type) {
-    state.product.branding = { type: payload.branding.type, print: payload.branding.print_auto === false ? Number(payload.branding.print_sum) : null };
+    state.product.branding = { type: payload.branding.type, print: payload.branding.print_auto === false ? (payload.branding.print_unit_price != null ? Number(payload.branding.print_unit_price) : Number(payload.branding.print_sum)) : null };
   }
   state.components = payload.components.filter(c => !c.is_print).map(c => {
     const comp = {
@@ -517,7 +517,7 @@ function loadBrandingConfig(cfg) {
       .map(t => ({ upTo: Number(t.upTo), price: Number(t.price) }))
       .filter(t => t.upTo > 0 && isFinite(t.price) && t.price >= 0)
       .sort((a, b) => a.upTo - b.upTo);
-    brandingProducts.push({ name: String(p.name), tiers });
+    brandingProducts.push({ name: String(p.name), unit: p.unit === "piece" ? "piece" : "total", tiers });
   });
 }
 function brandPrint() {
@@ -528,9 +528,11 @@ function brandPrint() {
   const tiers = prod ? prod.tiers : [];
   let tier = tiers.find(t => qty <= t.upTo) || (tiers.length ? tiers[tiers.length - 1] : null);
   const beyond = tiers.length > 0 && qty > tiers[tiers.length - 1].upTo;
+  const piece = !!prod && prod.unit === "piece";           // цена за 1 шт. (иначе — за весь тираж)
   const auto = tier ? tier.price : 0;
   const manual = b.print !== null && b.print !== undefined && b.print !== "" && isFinite(Number(b.print));
-  return { type: b.type, qty, tier, beyond, auto, manual, sum: manual ? Number(b.print) : auto };
+  const unitPrice = manual ? Number(b.print) : auto;
+  return { type: b.type, qty, tier, beyond, auto, manual, piece, unitPrice, sum: unitPrice * (piece ? qty : 1) };
 }
 function updateBrandPrint(v) {
   state.product.branding.print = (v === "" || v === null) ? null : Math.max(0, Number(v) || 0);
@@ -1061,7 +1063,7 @@ function renderInner() {
         height_mm: 0, width_mm: 0, qty: bp.qty, qty_per_unit: 1, material_length_m: 0,
         material_sum: bp.sum, operations: [], component_sum: bp.sum, is_print: true
       });
-      payload.branding = { type: bp.type, qty: bp.qty, print_sum: bp.sum, print_auto: !bp.manual, print_tier_up_to: bp.tier ? bp.tier.upTo : null };
+      payload.branding = { type: bp.type, qty: bp.qty, print_sum: bp.sum, print_auto: !bp.manual, print_unit_price: bp.piece ? bp.unitPrice : null, print_tier_up_to: bp.tier ? bp.tier.upTo : null };
     }
     const brandHtml = bp ? `
       <div class="summary-line" style="padding-bottom:10px;">
@@ -1069,9 +1071,9 @@ function renderInner() {
           <div class="name">Печать: ${bp.type}</div>
           <div class="sum">${bp.sum.toFixed(0)} руб.</div>
         </div>
-        <div class="detail">${bp.tier ? `Тираж ${bp.qty} шт — диапазон до ${bp.tier.upTo} шт${bp.beyond ? " (тираж больше последнего диапазона)" : ""}: ${bp.auto.toFixed(0)} руб. за весь тираж` : "Цены печати в справочнике нет"}${bp.auto === 0 && !bp.manual ? " — не задана, укажите вручную или в справочнике" : ""}</div>
+        <div class="detail">${bp.tier ? `Тираж ${bp.qty} шт — диапазон до ${bp.tier.upTo} шт${bp.beyond ? " (тираж больше последнего диапазона)" : ""}: ${bp.auto.toFixed(2).replace(/\.00$/, "")} руб. ${bp.piece ? "за 1 шт. × " + bp.qty + " шт." : "за весь тираж"}` : "Цены печати в справочнике нет"}${bp.auto === 0 && !bp.manual ? " — не задана, укажите вручную или в справочнике" : ""}</div>
         <div class="compact-row">
-          <div class="compact-field"><label>Печать за весь тираж, руб.</label><input type="number" step="0.01" min="0" value="${bp.manual ? bp.sum : ""}" placeholder="${bp.auto}" style="${bp.manual ? "outline:2px solid #2481cc;" : ""}" onchange="updateBrandPrint(this.value)"></div>
+          <div class="compact-field"><label>${bp.piece ? "Печать, руб. за 1 шт." : "Печать за весь тираж, руб."}</label><input type="number" step="0.01" min="0" value="${bp.manual ? bp.unitPrice : ""}" placeholder="${bp.auto}" style="${bp.manual ? "outline:2px solid #2481cc;" : ""}" onchange="updateBrandPrint(this.value)"></div>
           ${bp.manual ? `<button class="btn btn-sm" onclick="updateBrandPrint('')">Вернуть по тиражу</button>` : ""}
         </div>
       </div>` : "";
