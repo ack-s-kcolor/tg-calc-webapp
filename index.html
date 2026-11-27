@@ -407,7 +407,10 @@ function applyOrderPayload(payload) {
     qty: payload.product.qty || 1,
     multi: true // после загрузки всегда разрешаем добавлять ещё компоненты
   };
-  state.components = payload.components.map(c => {
+  if (payload.branding && payload.branding.type) {
+    state.product.branding = { type: payload.branding.type, print: payload.branding.print_auto === false ? Number(payload.branding.print_sum) : null };
+  }
+  state.components = payload.components.filter(c => !c.is_print).map(c => {
     const comp = {
       material: c.material,
       height: c.height_mm,
@@ -498,8 +501,42 @@ function componentTotal(c) {
   return sum;
 }
 
+// ---------- Брендирование (кубки, брелки, продукция): печать по тиражу ----------
+// Цена печати — фиксированная сумма за весь тираж, определяется диапазоном тиража из branding.json;
+// материал и резка считаются как в обычном заказе.
+let brandingProducts = [];   // [{ name, tiers: [{ upTo, price }] }]
+function loadBrandingConfig(cfg) {
+  brandingProducts = [];
+  if (!cfg || !Array.isArray(cfg.products)) return;
+  cfg.products.forEach(p => {
+    if (!p || !p.name) return;
+    const tiers = (Array.isArray(p.tiers) ? p.tiers : [])
+      .map(t => ({ upTo: Number(t.upTo), price: Number(t.price) }))
+      .filter(t => t.upTo > 0 && isFinite(t.price) && t.price >= 0)
+      .sort((a, b) => a.upTo - b.upTo);
+    brandingProducts.push({ name: String(p.name), tiers });
+  });
+}
+function brandPrint() {
+  const b = state.product.branding;
+  if (!b) return null;
+  const qty = Math.max(1, Math.floor(Number(state.product.qty)) || 1);
+  const prod = brandingProducts.find(p => p.name === b.type);
+  const tiers = prod ? prod.tiers : [];
+  let tier = tiers.find(t => qty <= t.upTo) || (tiers.length ? tiers[tiers.length - 1] : null);
+  const beyond = tiers.length > 0 && qty > tiers[tiers.length - 1].upTo;
+  const auto = tier ? tier.price : 0;
+  const manual = b.print !== null && b.print !== undefined && b.print !== "" && isFinite(Number(b.print));
+  return { type: b.type, qty, tier, beyond, auto, manual, sum: manual ? Number(b.print) : auto };
+}
+function updateBrandPrint(v) {
+  state.product.branding.print = (v === "" || v === null) ? null : Math.max(0, Number(v) || 0);
+  render();
+}
+
 function grandTotal() {
-  return state.components.reduce((s, c) => s + componentTotal(c), 0);
+  const bp = brandPrint();
+  return state.components.reduce((s, c) => s + componentTotal(c), 0) + (bp ? bp.sum : 0);
 }
 
 function renderInner() {
@@ -519,10 +556,15 @@ function renderInner() {
       <button class="btn btn-primary" id="goOrder">Калькулятор заказа</button>
       <button class="btn" id="goEmb" style="margin-top:8px;">Машинная вышивка</button>
       <button class="btn" id="goSt3" style="margin-top:8px;">3D стикеры со смолой</button>
+      <button class="btn" id="goBrand" style="margin-top:8px;">Кубки, брелки, брендирование</button>
       <button class="btn secondary" id="goReset" style="margin-top:18px; font-size:12px;">Сбросить все введённые данные</button>
     `;
     document.getElementById("goReset").onclick = () => { if (confirm("Сбросить все введённые данные и начать с чистого листа?")) draftClear(); };
-    document.getElementById("goOrder").onclick = () => goToStep("product");
+    document.getElementById("goOrder").onclick = () => {
+      if (state.product.branding) { state.product = { name: "", qty: 1, multi: null }; state.components = []; }
+      goToStep("product");
+    };
+    document.getElementById("goBrand").onclick = () => goToStep("branding_type");
     document.getElementById("goEmb").onclick = () => goToStep("embroidery");
     document.getElementById("goSt3").onclick = () => goToStep("stickers3d");
     return;
@@ -538,24 +580,47 @@ function renderInner() {
     return;
   }
 
+  if (state.step === "branding_type") {
+    app.innerHTML = `
+      <h1>Брендирование</h1>
+      <div class="hint">Что делаем? Цена печати зависит от тиража, материал и резка считаются как в обычном заказе.</div>
+      <div class="list" id="brandList"></div>
+    `;
+    const list = document.getElementById("brandList");
+    if (brandingProducts.length === 0) list.innerHTML = "<div class='hint'>Справочник branding.json пуст или не загружен.</div>";
+    brandingProducts.forEach(p => {
+      const btn = document.createElement("button");
+      btn.className = "item";
+      btn.innerHTML = `<div>${p.name}</div>`;
+      btn.onclick = () => {
+        state.product = { name: p.name, qty: 1, multi: true, branding: { type: p.name, print: null } };
+        state.components = [];
+        goToStep("product");
+      };
+      list.appendChild(btn);
+    });
+    return;
+  }
+
   if (state.step === "product") {
-    const tplHtml = templates.length > 0
+    const isBrand = !!state.product.branding;
+    const tplHtml = (templates.length > 0 && !isBrand)
       ? `
         <div class="hint" style="margin-top:16px;">Или начните с готового шаблона типового заказа:</div>
         <div class="list" id="tplList"></div>
       `
       : "";
     app.innerHTML = `
-      <h1>Новое изделие</h1>
+      <h1>${isBrand ? "Брендирование: " + state.product.branding.type : "Новое изделие"}</h1>
       <label>Название</label>
       <input type="text" id="p_name" placeholder="Например: Табличка 1850x500мм" value="${state.product.name}">
       <label>Тираж, шт</label>
       <input type="number" id="p_qty" value="${state.product.qty}" min="1">
       <button class="btn btn-primary" id="next">Далее</button>
       ${tplHtml}
-      <div class="hint" style="margin-top:16px;">Или загрузите ранее сохранённый файл заказа (.xlsx):</div>
+      ${isBrand ? "" : `<div class="hint" style="margin-top:16px;">Или загрузите ранее сохранённый файл заказа (.xlsx):</div>
       <input type="file" id="loadOrderFile" accept=".xlsx">
-      <div class="hint" id="loadOrderStatus"></div>
+      <div class="hint" id="loadOrderStatus"></div>`}
     `;
     document.getElementById("next").onclick = () => {
       state.product.name = document.getElementById("p_name").value.trim() || "Без названия";
@@ -563,12 +628,13 @@ function renderInner() {
       state.product.multi = true;
       goToStep("final");
     };
-    document.getElementById("loadOrderFile").addEventListener("change", (e) => {
+    const loadEl = document.getElementById("loadOrderFile");
+    if (loadEl) loadEl.addEventListener("change", (e) => {
       const file = e.target.files[0];
       if (!file) return;
       loadOrderFromXlsx(file);
     });
-    if (templates.length > 0) {
+    if (templates.length > 0 && !isBrand) {
       const tplList = document.getElementById("tplList");
       templates.forEach((tpl) => {
         const btn = document.createElement("button");
@@ -982,6 +1048,27 @@ function renderInner() {
       })),
       total: grandTotal()
     };
+    const bp = brandPrint();
+    if (bp) {
+      payload.components.push({
+        material: { name: `Печать: ${bp.type}, тираж ${bp.qty} шт`, mode: "pc", rate: bp.sum / bp.qty },
+        height_mm: 0, width_mm: 0, qty: bp.qty, qty_per_unit: 1, material_length_m: 0,
+        material_sum: bp.sum, operations: [], component_sum: bp.sum, is_print: true
+      });
+      payload.branding = { type: bp.type, qty: bp.qty, print_sum: bp.sum, print_auto: !bp.manual, print_tier_up_to: bp.tier ? bp.tier.upTo : null };
+    }
+    const brandHtml = bp ? `
+      <div class="summary-line" style="padding-bottom:10px;">
+        <div class="name-line" style="display:flex; justify-content:space-between; align-items:center;">
+          <div class="name">Печать: ${bp.type}</div>
+          <div class="sum">${bp.sum.toFixed(0)} руб.</div>
+        </div>
+        <div class="detail">${bp.tier ? `Тираж ${bp.qty} шт — диапазон до ${bp.tier.upTo} шт${bp.beyond ? " (тираж больше последнего диапазона)" : ""}: ${bp.auto.toFixed(0)} руб. за весь тираж` : "Цены печати в справочнике нет"}${bp.auto === 0 && !bp.manual ? " — не задана, укажите вручную или в справочнике" : ""}</div>
+        <div class="compact-row">
+          <div class="compact-field"><label>Печать за весь тираж, руб.</label><input type="number" step="0.01" min="0" value="${bp.manual ? bp.sum : ""}" placeholder="${bp.auto}" style="${bp.manual ? "outline:2px solid #2481cc;" : ""}" onchange="updateBrandPrint(this.value)"></div>
+          ${bp.manual ? `<button class="btn btn-sm" onclick="updateBrandPrint('')">Вернуть по тиражу</button>` : ""}
+        </div>
+      </div>` : "";
 
     const actionHtml = tg
       ? `<button class="btn btn-primary" id="send">Отправить расчёт в чат</button>`
@@ -1002,6 +1089,7 @@ function renderInner() {
       <button class="btn" id="addMaterialBtn" style="background:var(--tg-theme-button-color,#2481cc); color:#fff; margin-bottom:12px;">+ Добавить материал</button>
       ${compHtml}
       ${emptyHint}
+      ${brandHtml}
       <div class="summary-line" style="display:flex; justify-content:flex-start; gap:6px; background:transparent; padding:6px 0;">
         <span class="detail" style="font-size:13px;">Итого за изделие (1 шт):</span>
         <span class="detail" style="font-size:13px; font-weight:600;">${(grandTotal() / (state.product.qty || 1)).toFixed(0)} руб.</span>
@@ -1980,9 +2068,11 @@ Promise.all([
   fetchJsonSafe("material_operations.json?v=" + Date.now(), []),
   fetchJsonSafe("templates.json?v=" + Date.now(), []),
   fetchJsonSafe("embroidery.json?v=" + Date.now(), {}),
-  fetchJsonSafe("stickers3d.json?v=" + Date.now(), {})
-]).then(([m, o, link, tpl, embCfg, st3Cfg]) => {
+  fetchJsonSafe("stickers3d.json?v=" + Date.now(), {}),
+  fetchJsonSafe("branding.json?v=" + Date.now(), {})
+]).then(([m, o, link, tpl, embCfg, st3Cfg, brandCfg]) => {
   loadSt3Config(st3Cfg);
+  loadBrandingConfig(brandCfg);
   if (embCfg && typeof embCfg === "object") {
     Object.keys(embDefaults).forEach(k => { if (embCfg[k] !== undefined) embDefaults[k] = Number(embCfg[k]) || 0; });
     if (Array.isArray(embCfg.tiers)) {

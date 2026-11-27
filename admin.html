@@ -146,6 +146,7 @@
   <button class="tab" id="tab-tpl">Шаблоны заказов</button>
   <button class="tab" id="tab-emb">Вышивка</button>
   <button class="tab" id="tab-st3">3D стикеры</button>
+  <button class="tab" id="tab-brand">Брендирование</button>
 </div>
 
 <div class="save-banner" id="saveBanner"><span id="saveBannerText"></span><button class="secondary" id="clearSaved">Очистить сохранённое в браузере</button></div>
@@ -328,6 +329,25 @@
   <div class="status" id="statusEmb"></div>
 </div>
 
+<!-- БРЕНДИРОВАНИЕ -->
+<div class="section" id="section-brand">
+  <div class="hint" style="margin-top:0;">
+    Цена печати для калькулятора «Кубки, брелки, брендирование». Для каждого вида изделия задайте фиксированную
+    цену печати за весь тираж по диапазонам: «до N шт включительно». Для тиража больше последнего диапазона
+    берётся последний. Материал и резка считаются как в обычном заказе, здесь их задавать не нужно.
+    В калькуляторе цену печати можно поменять вручную для конкретного заказа.
+  </div>
+  <div class="file-row">
+    <label>Загрузить существующий файл: <input type="file" id="fileInputBrand" accept=".json"></label>
+  </div>
+  <div id="brandBlocks"></div>
+  <div class="actions">
+    <button class="secondary" id="addBrandType">+ Добавить вид изделия</button>
+    <button id="downloadBrand">Скачать branding.json</button>
+  </div>
+  <div class="status" id="statusBrand"></div>
+</div>
+
 <!-- 3D СТИКЕРЫ -->
 <div class="section" id="section-st3">
   <div class="hint" style="margin-top:0;">
@@ -363,7 +383,7 @@ let matData = [];
 let opData = [];
 
 function setTab(t) {
-  ["mat", "op", "link", "tpl", "emb", "st3"].forEach((name) => {
+  ["mat", "op", "link", "tpl", "emb", "st3", "brand"].forEach((name) => {
     document.getElementById("tab-" + name).classList.toggle("active", t === name);
     document.getElementById("section-" + name).classList.toggle("active", t === name);
   });
@@ -374,6 +394,7 @@ document.getElementById("tab-link").onclick = () => setTab("link");
 document.getElementById("tab-tpl").onclick = () => setTab("tpl");
 document.getElementById("tab-emb").onclick = () => setTab("emb");
 document.getElementById("tab-st3").onclick = () => setTab("st3");
+document.getElementById("tab-brand").onclick = () => setTab("brand");
 
 // ---------- Материалы ----------
 
@@ -981,6 +1002,118 @@ document.getElementById("downloadSt3").onclick = () => {
 
 renderSt3();
 
+// ---------- Брендирование ----------
+
+const brandTierDefaults = () => [10, 50, 100, 300, 1000].map(u => ({ upTo: u, price: 0 }));
+let brandData = [
+  { name: "Кубки", tiers: brandTierDefaults() },
+  { name: "Брелки", tiers: brandTierDefaults() },
+  { name: "Брендирование продукции", tiers: brandTierDefaults() }
+];
+
+function renderBrand() {
+  const box = document.getElementById("brandBlocks");
+  box.innerHTML = "";
+  brandData.forEach((p, pi) => {
+    const wrap = document.createElement("div");
+    wrap.style.cssText = "margin:18px 0; padding:12px; background:#fff; border-radius:10px; max-width:640px;";
+    const head = document.createElement("div");
+    head.style.cssText = "display:flex; gap:8px; align-items:center; margin-bottom:8px;";
+    const nameIn = document.createElement("input");
+    nameIn.type = "text"; nameIn.value = p.name; nameIn.placeholder = "Название изделия";
+    nameIn.style.fontWeight = "600";
+    nameIn.oninput = (e) => { p.name = e.target.value; };
+    const delType = document.createElement("button");
+    delType.className = "danger"; delType.textContent = "Удалить вид";
+    delType.onclick = () => { if (confirm("Удалить «" + (p.name || "без названия") + "»?")) { brandData.splice(pi, 1); renderBrand(); } };
+    head.appendChild(nameIn); head.appendChild(delType);
+    wrap.appendChild(head);
+    const table = document.createElement("table");
+    table.style.width = "100%";
+    table.innerHTML = "<thead><tr><th>Тираж, шт</th><th>До, шт (включительно)</th><th>Печать за весь тираж, руб.</th><th></th></tr></thead>";
+    const tb = document.createElement("tbody");
+    const labels = [];
+    const updateLabels = () => {
+      const sorted = p.tiers.map((t, i) => ({ i, up: parseInt(t.upTo) || 0 })).sort((a, b) => a.up - b.up);
+      let prev = 0;
+      sorted.forEach(({ i, up }) => { labels[i].textContent = `${prev + 1} – ${up}`; prev = up; });
+    };
+    p.tiers.forEach((t, ti) => {
+      const tr = document.createElement("tr");
+      const rangeTd = document.createElement("td"); rangeTd.style.color = "#555"; labels[ti] = rangeTd;
+      const upTd = document.createElement("td");
+      const up = document.createElement("input"); up.type = "number"; up.min = "1"; up.step = "1"; up.value = t.upTo;
+      up.oninput = (e) => { t.upTo = e.target.value; updateLabels(); };
+      upTd.appendChild(up);
+      const prTd = document.createElement("td");
+      const pr = document.createElement("input"); pr.type = "number"; pr.min = "0"; pr.step = "0.01"; pr.value = t.price;
+      pr.oninput = (e) => { t.price = e.target.value; };
+      prTd.appendChild(pr);
+      const dTd = document.createElement("td");
+      const d = document.createElement("button"); d.className = "danger"; d.textContent = "Удалить";
+      d.onclick = () => { p.tiers.splice(ti, 1); renderBrand(); };
+      dTd.appendChild(d);
+      tr.appendChild(rangeTd); tr.appendChild(upTd); tr.appendChild(prTd); tr.appendChild(dTd);
+      tb.appendChild(tr);
+    });
+    table.appendChild(tb); wrap.appendChild(table);
+    updateLabels();
+    const add = document.createElement("button");
+    add.className = "secondary"; add.style.marginTop = "8px"; add.textContent = "+ Добавить диапазон";
+    add.onclick = () => {
+      const last = p.tiers.reduce((m, t) => Math.max(m, parseInt(t.upTo) || 0), 0);
+      p.tiers.push({ upTo: last + 100, price: 0 }); renderBrand();
+    };
+    wrap.appendChild(add);
+    box.appendChild(wrap);
+  });
+}
+
+document.getElementById("addBrandType").onclick = () => {
+  brandData.push({ name: "", tiers: brandTierDefaults() });
+  renderBrand();
+};
+
+document.getElementById("fileInputBrand").addEventListener("change", (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  const reader = new FileReader();
+  reader.onload = (evt) => {
+    try {
+      const parsed = JSON.parse(evt.target.result);
+      if (!parsed || !Array.isArray(parsed.products)) throw new Error("bad");
+      brandData = parsed.products.map(p => ({
+        name: p.name || "",
+        tiers: (Array.isArray(p.tiers) ? p.tiers : []).map(t => ({ upTo: t.upTo, price: t.price }))
+      }));
+      renderBrand();
+      document.getElementById("statusBrand").textContent = `Загружено: ${file.name}`;
+    } catch (err) {
+      document.getElementById("statusBrand").textContent = "Не удалось прочитать файл: нужен branding.json с полем products.";
+    }
+  };
+  reader.readAsText(file, "utf-8");
+});
+
+document.getElementById("downloadBrand").onclick = () => {
+  const products = brandData.filter(p => (p.name || "").trim()).map(p => {
+    const seen = new Set();
+    const tiers = p.tiers
+      .map(t => ({ upTo: parseInt(t.upTo), price: parseFloat(t.price) || 0 }))
+      .filter(t => t.upTo > 0)
+      .sort((a, b) => a.upTo - b.upTo)
+      .filter(t => !seen.has(t.upTo) && seen.add(t.upTo));
+    return { name: p.name.trim(), tiers };
+  });
+  const blob = new Blob([JSON.stringify({ products }, null, 2)], { type: "application/json" });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url; a.download = "branding.json"; a.click();
+  URL.revokeObjectURL(url);
+  document.getElementById("statusBrand").textContent = "Скачан файл: branding.json";
+};
+renderBrand();
+
 // ---------- Материал -> Операции ----------
 
 let linkMatNames = [];
@@ -1412,7 +1545,7 @@ const STORE_KEY = "kcolor_admin_v1";
 function snapshot() {
   const lm = {};
   Object.keys(linkMap).forEach(k => { lm[k] = Array.from(linkMap[k]); });
-  return { matData, opData, embData, embTiersData, st3Data, tplData, linkMatNames, linkOpNames, linkMap: lm, linkNoOps };
+  return { matData, opData, embData, embTiersData, st3Data, brandData, tplData, linkMatNames, linkOpNames, linkMap: lm, linkNoOps };
 }
 let lastSaved = "";
 let noSave = false;
@@ -1441,11 +1574,12 @@ function showBanner(text) {
     if (Array.isArray(d.embTiersData)) embTiersData = d.embTiersData;
     if (d.st3Data) st3Data = Object.assign(st3Data, d.st3Data);
     if (Array.isArray(d.tplData)) tplData = d.tplData;
+    if (Array.isArray(d.brandData)) brandData = d.brandData;
     if (Array.isArray(d.linkMatNames)) linkMatNames = d.linkMatNames;
     if (Array.isArray(d.linkOpNames)) linkOpNames = d.linkOpNames;
     linkMap = {}; Object.keys(d.linkMap || {}).forEach(k => { linkMap[k] = new Set(d.linkMap[k]); });
     linkNoOps = d.linkNoOps || {};
-    renderMat(); renderOp(); renderEmb(); renderEmbTiers(); renderSt3(); renderLinkTable(); renderTpl();
+    renderMat(); renderOp(); renderEmb(); renderEmbTiers(); renderSt3(); renderBrand(); renderLinkTable(); renderTpl();
     lastSaved = JSON.stringify(snapshot());
     showBanner("Восстановлены данные, сохранённые в этом браузере (" + new Date(t).toLocaleString("ru-RU") + "). Правки сохраняются автоматически; для публикации всё равно скачайте файлы.");
   } catch (e) { /* повреждённое сохранение игнорируем */ }

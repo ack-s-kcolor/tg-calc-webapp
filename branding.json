@@ -1,0 +1,10 @@
+{
+  "products": [
+    { "name": "Кубки", "tiers": [
+      { "upTo": 10, "price": 0 }, { "upTo": 50, "price": 0 }, { "upTo": 100, "price": 0 }, { "upTo": 300, "price": 0 }, { "upTo": 1000, "price": 0 } ] },
+    { "name": "Брелки", "tiers": [
+      { "upTo": 10, "price": 0 }, { "upTo": 50, "price": 0 }, { "upTo": 100, "price": 0 }, { "upTo": 300, "price": 0 }, { "upTo": 1000, "price": 0 } ] },
+    { "name": "Брендирование продукции", "tiers": [
+      { "upTo": 10, "price": 0 }, { "upTo": 50, "price": 0 }, { "upTo": 100, "price": 0 }, { "upTo": 300, "price": 0 }, { "upTo": 1000, "price": 0 } ] }
+  ]
+}
