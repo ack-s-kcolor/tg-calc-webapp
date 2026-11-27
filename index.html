@@ -16,7 +16,7 @@
     margin-top: -14px;
     padding-bottom: 6px;
   }
-  #backBtn { margin-bottom: 12px; width: auto; padding: 8px 14px; }
+  #backBtn { margin-bottom: 0; width: auto; padding: 8px 14px; }
   .op-row {
     display: flex;
     justify-content: space-between;
@@ -242,7 +242,10 @@
 <body>
 
 <div id="stickyHeader">
-  <button id="backBtn" class="btn secondary" style="display:none;">← Назад</button>
+  <div id="navRow" style="display:none; gap:8px; margin-bottom:12px;">
+    <button id="backBtn" class="btn secondary" style="display:none; margin:0;">← Назад</button>
+    <button id="homeBtn" class="btn secondary" style="margin:0; width:auto; padding:8px 14px;">⌂ На главную</button>
+  </div>
   <div id="summaryBar"></div>
 </div>
 <div id="app"></div>
@@ -546,6 +549,9 @@ function renderInner() {
   const backBtn = document.getElementById("backBtn");
   backBtn.style.display = stepHistory.length > 0 ? "block" : "none";
   backBtn.onclick = goBack;
+  const navRow = document.getElementById("navRow");
+  navRow.style.display = state.step === "home" ? "none" : "flex";
+  document.getElementById("homeBtn").onclick = () => { stepHistory = []; state.step = "home"; render(); };
 
   document.getElementById("summaryBar").innerHTML = summaryHtml();
 
