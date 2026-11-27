@@ -519,7 +519,9 @@ function renderInner() {
       <button class="btn btn-primary" id="goOrder">Калькулятор заказа</button>
       <button class="btn" id="goEmb" style="margin-top:8px;">Машинная вышивка</button>
       <button class="btn" id="goSt3" style="margin-top:8px;">3D стикеры со смолой</button>
+      <button class="btn secondary" id="goReset" style="margin-top:18px; font-size:12px;">Сбросить все введённые данные</button>
     `;
+    document.getElementById("goReset").onclick = () => { if (confirm("Сбросить все введённые данные и начать с чистого листа?")) draftClear(); };
     document.getElementById("goOrder").onclick = () => goToStep("product");
     document.getElementById("goEmb").onclick = () => goToStep("embroidery");
     document.getElementById("goSt3").onclick = () => goToStep("stickers3d");
@@ -1936,6 +1938,42 @@ function fetchJsonSafe(url, fallback) {
     .catch(() => fallback);
 }
 
+// ---------- Сохранение черновика в браузере (переживает обновление страницы) ----------
+const DRAFT_KEY = "kcolor_calc_draft_v1";
+let draftLast = "", draftOff = false;
+function draftSnapshot() {
+  return JSON.stringify({ state, stepHistory, emb, st3 });
+}
+function draftSave() {
+  if (draftOff) return;
+  try {
+    const str = draftSnapshot();
+    if (str === draftLast) return;
+    localStorage.setItem(DRAFT_KEY, str);
+    draftLast = str;
+  } catch (e) { /* хранилище недоступно — работаем без сохранения */ }
+}
+function draftRestore() {
+  try {
+    const raw = localStorage.getItem(DRAFT_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (d.state) Object.assign(state, d.state);
+    if (Array.isArray(d.stepHistory)) stepHistory = d.stepHistory;
+    if (d.emb) Object.assign(emb, d.emb);
+    if (d.st3) {
+      Object.assign(st3, d.st3);
+      if (!Array.isArray(st3.items) || st3.items.length === 0) st3.items = [st3NewItem()];
+    }
+    draftLast = raw;
+  } catch (e) { /* повреждённый черновик игнорируем */ }
+}
+function draftClear() {
+  draftOff = true;
+  try { localStorage.removeItem(DRAFT_KEY); } catch (e) {}
+  location.reload();
+}
+
 Promise.all([
   fetch("materials.json?v=" + Date.now(), { cache: "no-store" }).then(r => r.json()),
   fetch("operations.json?v=" + Date.now(), { cache: "no-store" }).then(r => r.json()),
@@ -1965,7 +2003,10 @@ Promise.all([
     };
   });
   templates = tpl;
+  draftRestore();
   render();
+  setInterval(draftSave, 1000);
+  window.addEventListener("beforeunload", draftSave);
 }).catch(() => {
   document.getElementById("app").innerHTML = "<div class='hint'>Не удалось загрузить справочники</div>";
 });

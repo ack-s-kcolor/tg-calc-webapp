@@ -442,5 +442,17 @@
     "length_m": "",
     "purchase_total": "10621",
     "markup_percent": "90"
+  },
+  {
+    "name": "акрил литой 3мм черный",
+    "mode": "sqm",
+    "rate": 3387.27,
+    "supplier": "АО \"ОРГСТЕКЛО\"",
+    "link": "",
+    "width_mm": "2000",
+    "height_mm": "3000",
+    "length_m": "",
+    "purchase_total": "9238",
+    "markup_percent": "120"
   }
 ]

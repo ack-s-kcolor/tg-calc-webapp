@@ -125,6 +125,11 @@
   .status { margin-top: 12px; font-size: 13px; color: #2481cc; }
   .section { display: none; }
   .section.active { display: block; }
+  .search-row { display:flex; align-items:center; gap:10px; margin:12px 0; flex-wrap:wrap; }
+  .search-row input[type=search] { width:320px; max-width:100%; padding:8px 10px; border-radius:8px; border:1px solid #ccc; font-size:14px; background:#fff; }
+  .search-row .cnt { font-size:12px; color:#777; }
+  .save-banner { display:none; margin:8px 0 0; padding:8px 12px; background:#e8f3e8; border:1px solid #bcd9bc; border-radius:8px; font-size:13px; color:#245b24; align-items:center; gap:12px; flex-wrap:wrap; }
+  .save-banner button { padding:4px 10px; font-size:12px; }
 </style>
 </head>
 <body>
@@ -142,6 +147,8 @@
   <button class="tab" id="tab-emb">Вышивка</button>
   <button class="tab" id="tab-st3">3D стикеры</button>
 </div>
+
+<div class="save-banner" id="saveBanner"><span id="saveBannerText"></span><button class="secondary" id="clearSaved">Очистить сохранённое в браузере</button></div>
 
 <!-- МАТЕРИАЛЫ -->
 <div class="section active" id="section-mat">
@@ -1347,6 +1354,110 @@ document.addEventListener("contextmenu", (e) => {
 });
 document.addEventListener("click", () => hideContextMenu());
 document.addEventListener("scroll", () => hideContextMenu());
+// ---------- Поиск по таблицам ----------
+
+function rowText(tr) {
+  let t = tr.textContent || "";
+  tr.querySelectorAll("input[type=text], input[type=number], select").forEach(el => {
+    t += " " + (el.tagName === "SELECT" ? (el.options[el.selectedIndex] || {}).text || "" : el.value);
+  });
+  return t.toLowerCase();
+}
+
+function setupSearch(tbodyId, placeholder, opts) {
+  const tbody = document.getElementById(tbodyId);
+  const table = tbody.closest("table");
+  const row = document.createElement("div");
+  row.className = "search-row";
+  row.innerHTML = `<input type="search" placeholder="${placeholder}"><span class="cnt"></span>`
+    + (opts && opts.colPlaceholder ? `<input type="search" class="colq" placeholder="${opts.colPlaceholder}">` : "");
+  table.parentNode.insertBefore(row, table);
+  const q = row.querySelector("input[type=search]");
+  const cq = row.querySelector(".colq");
+  const cnt = row.querySelector(".cnt");
+  const apply = () => {
+    const needle = q.value.trim().toLowerCase();
+    const rows = Array.from(tbody.querySelectorAll("tr"));
+    let shown = 0;
+    rows.forEach(tr => {
+      const ok = !needle || ((opts && opts.firstCellOnly) ? tr.cells[0].textContent.toLowerCase() : rowText(tr)).includes(needle);
+      tr.style.display = ok ? "" : "none";
+      if (ok) shown++;
+    });
+    cnt.textContent = needle ? `Найдено: ${shown} из ${rows.length}` : "";
+    if (cq) {
+      const cneedle = cq.value.trim().toLowerCase();
+      const ths = Array.from(table.querySelectorAll("thead th"));
+      ths.forEach((th, idx) => {
+        if (idx < 2) return;
+        const vis = !cneedle || th.textContent.toLowerCase().includes(cneedle);
+        th.style.display = vis ? "" : "none";
+        rows.forEach(tr => { if (tr.cells[idx]) tr.cells[idx].style.display = vis ? "" : "none"; });
+      });
+    }
+  };
+  q.addEventListener("input", apply);
+  if (cq) cq.addEventListener("input", apply);
+  new MutationObserver(apply).observe(tbody, { childList: true });
+  if (cq) new MutationObserver(apply).observe(table.querySelector("thead"), { childList: true, subtree: true });
+}
+setupSearch("rowsMat", "Поиск по материалам…");
+setupSearch("rowsOp", "Поиск по операциям…");
+setupSearch("rowsLink", "Поиск материала…", { firstCellOnly: true, colPlaceholder: "Поиск операции (столбца)…" });
+setupSearch("rowsTpl", "Поиск по шаблонам…");
+
+// ---------- Автосохранение в браузере ----------
+
+const STORE_KEY = "kcolor_admin_v1";
+function snapshot() {
+  const lm = {};
+  Object.keys(linkMap).forEach(k => { lm[k] = Array.from(linkMap[k]); });
+  return { matData, opData, embData, embTiersData, st3Data, tplData, linkMatNames, linkOpNames, linkMap: lm, linkNoOps };
+}
+let lastSaved = "";
+let noSave = false;
+function saveNow() {
+  if (noSave) return;
+  try {
+    const str = JSON.stringify(snapshot());
+    if (str === lastSaved) return;
+    localStorage.setItem(STORE_KEY, JSON.stringify({ t: Date.now(), d: JSON.parse(str) }));
+    lastSaved = str;
+  } catch (e) { /* хранилище недоступно или переполнено — работаем без автосохранения */ }
+}
+function showBanner(text) {
+  document.getElementById("saveBannerText").textContent = text;
+  document.getElementById("saveBanner").style.display = "flex";
+}
+(function restore() {
+  let raw = null;
+  try { raw = localStorage.getItem(STORE_KEY); } catch (e) {}
+  if (!raw) return;
+  try {
+    const { t, d } = JSON.parse(raw);
+    if (Array.isArray(d.matData)) matData = d.matData;
+    if (Array.isArray(d.opData)) opData = d.opData;
+    if (d.embData) embData = Object.assign(embData, d.embData);
+    if (Array.isArray(d.embTiersData)) embTiersData = d.embTiersData;
+    if (d.st3Data) st3Data = Object.assign(st3Data, d.st3Data);
+    if (Array.isArray(d.tplData)) tplData = d.tplData;
+    if (Array.isArray(d.linkMatNames)) linkMatNames = d.linkMatNames;
+    if (Array.isArray(d.linkOpNames)) linkOpNames = d.linkOpNames;
+    linkMap = {}; Object.keys(d.linkMap || {}).forEach(k => { linkMap[k] = new Set(d.linkMap[k]); });
+    linkNoOps = d.linkNoOps || {};
+    renderMat(); renderOp(); renderEmb(); renderEmbTiers(); renderSt3(); renderLinkTable(); renderTpl();
+    lastSaved = JSON.stringify(snapshot());
+    showBanner("Восстановлены данные, сохранённые в этом браузере (" + new Date(t).toLocaleString("ru-RU") + "). Правки сохраняются автоматически; для публикации всё равно скачайте файлы.");
+  } catch (e) { /* повреждённое сохранение игнорируем */ }
+})();
+setInterval(saveNow, 1000);
+window.addEventListener("beforeunload", saveNow);
+document.getElementById("clearSaved").onclick = () => {
+  if (!confirm("Удалить сохранённые в браузере данные и перезагрузить страницу? Несохранённые в файл правки пропадут.")) return;
+  try { localStorage.removeItem(STORE_KEY); } catch (e) {}
+  noSave = true;
+  location.reload();
+};
 </script>
 
 </body>
