@@ -2,7 +2,7 @@
   "products": [
     {
       "name": "Кубки",
-      "unit": "total",
+      "unit": "piece",
       "options": [],
       "tiers": [
         {
@@ -45,7 +45,7 @@
     },
     {
       "name": "Брендирование продукции",
-      "unit": "total",
+      "unit": "piece",
       "options": [],
       "tiers": [
         {
