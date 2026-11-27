@@ -411,7 +411,9 @@ function applyOrderPayload(payload) {
     multi: true // после загрузки всегда разрешаем добавлять ещё компоненты
   };
   if (payload.branding && payload.branding.type) {
-    state.product.branding = { type: payload.branding.type, print: payload.branding.print_auto === false ? (payload.branding.print_unit_price != null ? Number(payload.branding.print_unit_price) : Number(payload.branding.print_sum)) : null };
+    const opts = {};
+    (payload.branding.options || []).forEach(o => { opts[o.name] = { on: !!o.on, price: o.unit_price != null ? Number(o.unit_price) : null }; });
+    state.product.branding = { type: payload.branding.type, opts, print: payload.branding.print_auto === false ? (payload.branding.print_unit_price != null ? Number(payload.branding.print_unit_price) : Number(payload.branding.print_sum)) : null };
   }
   state.components = payload.components.filter(c => !c.is_print).map(c => {
     const comp = {
@@ -517,7 +519,8 @@ function loadBrandingConfig(cfg) {
       .map(t => ({ upTo: Number(t.upTo), price: Number(t.price) }))
       .filter(t => t.upTo > 0 && isFinite(t.price) && t.price >= 0)
       .sort((a, b) => a.upTo - b.upTo);
-    brandingProducts.push({ name: String(p.name), unit: p.unit === "piece" ? "piece" : "total", tiers });
+    const options = (Array.isArray(p.options) ? p.options : []).filter(o => o && o.name).map(o => ({ name: String(o.name), price: Number(o.price) || 0 }));
+    brandingProducts.push({ name: String(p.name), unit: p.unit === "piece" ? "piece" : "total", tiers, options });
   });
 }
 function brandPrint() {
@@ -534,6 +537,28 @@ function brandPrint() {
   const unitPrice = manual ? Number(b.print) : auto;
   return { type: b.type, qty, tier, beyond, auto, manual, piece, unitPrice, sum: unitPrice * (piece ? qty : 1) };
 }
+// дополнительные услуги (например, установка цепочки): цена за 1 шт. × тираж, включаются галочкой
+function brandOptions() {
+  const b = state.product.branding;
+  if (!b) return [];
+  const prod = brandingProducts.find(p => p.name === b.type);
+  const qty = Math.max(1, Math.floor(Number(state.product.qty)) || 1);
+  b.opts = b.opts || {};
+  return ((prod && prod.options) || []).map(o => {
+    const st = b.opts[o.name] || { on: false, price: null };
+    const manual = st.price !== null && st.price !== undefined && st.price !== "" && isFinite(Number(st.price));
+    const unitPrice = manual ? Number(st.price) : o.price;
+    return { name: o.name, on: !!st.on, manual, auto: o.price, unitPrice, qty, sum: st.on ? unitPrice * qty : 0 };
+  });
+}
+function setBrandOption(name, field, v) {
+  const b = state.product.branding;
+  b.opts = b.opts || {};
+  const st = b.opts[name] = b.opts[name] || { on: false, price: null };
+  if (field === "on") st.on = !!v;
+  else st.price = (v === "" || v === null) ? null : Math.max(0, Number(v) || 0);
+  render();
+}
 function updateBrandPrint(v) {
   state.product.branding.print = (v === "" || v === null) ? null : Math.max(0, Number(v) || 0);
   render();
@@ -541,7 +566,8 @@ function updateBrandPrint(v) {
 
 function grandTotal() {
   const bp = brandPrint();
-  return state.components.reduce((s, c) => s + componentTotal(c), 0) + (bp ? bp.sum : 0);
+  return state.components.reduce((s, c) => s + componentTotal(c), 0) + (bp ? bp.sum : 0)
+    + brandOptions().reduce((s, o) => s + o.sum, 0);
 }
 
 function renderInner() {
@@ -1063,8 +1089,27 @@ function renderInner() {
         height_mm: 0, width_mm: 0, qty: bp.qty, qty_per_unit: 1, material_length_m: 0,
         material_sum: bp.sum, operations: [], component_sum: bp.sum, is_print: true
       });
-      payload.branding = { type: bp.type, qty: bp.qty, print_sum: bp.sum, print_auto: !bp.manual, print_unit_price: bp.piece ? bp.unitPrice : null, print_tier_up_to: bp.tier ? bp.tier.upTo : null };
+      brandOptions().filter(o => o.on).forEach(o => {
+        payload.components.push({
+          material: { name: `${o.name}, ${o.qty} шт`, mode: "pc", rate: o.unitPrice },
+          height_mm: 0, width_mm: 0, qty: o.qty, qty_per_unit: 1, material_length_m: 0,
+          material_sum: o.sum, operations: [], component_sum: o.sum, is_print: true
+        });
+      });
+      payload.branding = { options: brandOptions().map(o => ({ name: o.name, on: o.on, unit_price: o.manual ? o.unitPrice : null })), type: bp.type, qty: bp.qty, print_sum: bp.sum, print_auto: !bp.manual, print_unit_price: bp.piece ? bp.unitPrice : null, print_tier_up_to: bp.tier ? bp.tier.upTo : null };
     }
+    const optHtml = brandOptions().map(o => `
+      <div class="summary-line" style="padding-bottom:10px;">
+        <div class="name-line" style="display:flex; justify-content:space-between; align-items:center;">
+          <label style="display:flex; align-items:center; gap:8px; margin:0; font-weight:600;"><input type="checkbox" ${o.on ? "checked" : ""} onchange="setBrandOption(${JSON.stringify(o.name).replace(/"/g, "&quot;")}, 'on', this.checked)"> ${o.name}</label>
+          <div class="sum">${o.on ? o.sum.toFixed(0) + " руб." : ""}</div>
+        </div>
+        ${o.on ? `<div class="detail">${o.qty} шт. × ${o.unitPrice.toFixed(2).replace(/\.00$/, "")} руб.</div>
+        <div class="compact-row">
+          <div class="compact-field"><label>Цена, руб. за 1 шт.</label><input type="number" step="0.01" min="0" value="${o.manual ? o.unitPrice : ""}" placeholder="${o.auto}" style="${o.manual ? "outline:2px solid #2481cc;" : ""}" onchange="setBrandOption(${JSON.stringify(o.name).replace(/"/g, "&quot;")}, 'price', this.value)"></div>
+          ${o.manual ? `<button class="btn btn-sm" onclick="setBrandOption(${JSON.stringify(o.name).replace(/"/g, "&quot;")}, 'price', '')">Вернуть по справочнику</button>` : ""}
+        </div>` : ""}
+      </div>`).join("");
     const brandHtml = bp ? `
       <div class="summary-line" style="padding-bottom:10px;">
         <div class="name-line" style="display:flex; justify-content:space-between; align-items:center;">
@@ -1098,6 +1143,7 @@ function renderInner() {
       ${compHtml}
       ${emptyHint}
       ${brandHtml}
+      ${optHtml}
       <div class="summary-line" style="display:flex; justify-content:flex-start; gap:6px; background:transparent; padding:6px 0;">
         <span class="detail" style="font-size:13px;">Итого за изделие (1 шт):</span>
         <span class="detail" style="font-size:13px; font-weight:600;">${(grandTotal() / (state.product.qty || 1)).toFixed(0)} руб.</span>

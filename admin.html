@@ -1007,7 +1007,7 @@ renderSt3();
 const brandTierDefaults = () => [10, 50, 100, 300, 1000].map(u => ({ upTo: u, price: 0 }));
 let brandData = [
   { name: "Кубки", tiers: brandTierDefaults() },
-  { name: "Брелки", tiers: brandTierDefaults() },
+  { name: "Брелки", unit: "piece", options: [{ name: "Установка цепочки", price: 0 }], tiers: [{ upTo: 100, price: 100 }, { upTo: 500, price: 75 }, { upTo: 1000, price: 50 }] },
   { name: "Брендирование продукции", tiers: brandTierDefaults() }
 ];
 
@@ -1069,6 +1069,26 @@ function renderBrand() {
       p.tiers.push({ upTo: last + 100, price: 0 }); renderBrand();
     };
     wrap.appendChild(add);
+    // дополнительные услуги (установка цепочки и т.п.)
+    p.options = p.options || [];
+    const oh = document.createElement("h4"); oh.textContent = "Дополнительные услуги (галочка в калькуляторе, цена за 1 шт. × тираж)";
+    oh.style.margin = "16px 0 6px";
+    wrap.appendChild(oh);
+    p.options.forEach((o, oi) => {
+      const row = document.createElement("div"); row.style.cssText = "display:flex; gap:8px; align-items:center; margin:4px 0;";
+      const n = document.createElement("input"); n.type = "text"; n.value = o.name; n.placeholder = "Например: Установка цепочки";
+      n.oninput = (e) => { o.name = e.target.value; };
+      const pr = document.createElement("input"); pr.type = "number"; pr.min = "0"; pr.step = "0.01"; pr.value = o.price; pr.style.width = "110px";
+      pr.oninput = (e) => { o.price = e.target.value; };
+      const u = document.createElement("span"); u.textContent = "руб./шт."; u.style.color = "#888";
+      const d = document.createElement("button"); d.className = "danger"; d.textContent = "Удалить";
+      d.onclick = () => { p.options.splice(oi, 1); renderBrand(); };
+      row.appendChild(n); row.appendChild(pr); row.appendChild(u); row.appendChild(d);
+      wrap.appendChild(row);
+    });
+    const addO = document.createElement("button"); addO.className = "secondary"; addO.style.marginTop = "6px"; addO.textContent = "+ Добавить услугу";
+    addO.onclick = () => { p.options.push({ name: "", price: 0 }); renderBrand(); };
+    wrap.appendChild(addO);
     box.appendChild(wrap);
   });
 }
@@ -1089,6 +1109,7 @@ document.getElementById("fileInputBrand").addEventListener("change", (e) => {
       brandData = parsed.products.map(p => ({
         name: p.name || "",
         unit: p.unit === "piece" ? "piece" : "total",
+        options: (Array.isArray(p.options) ? p.options : []).map(o => ({ name: o.name, price: o.price })),
         tiers: (Array.isArray(p.tiers) ? p.tiers : []).map(t => ({ upTo: t.upTo, price: t.price }))
       }));
       renderBrand();
@@ -1108,7 +1129,8 @@ document.getElementById("downloadBrand").onclick = () => {
       .filter(t => t.upTo > 0)
       .sort((a, b) => a.upTo - b.upTo)
       .filter(t => !seen.has(t.upTo) && seen.add(t.upTo));
-    return { name: p.name.trim(), unit: p.unit === "piece" ? "piece" : "total", tiers };
+    const options = (p.options || []).filter(o => (o.name || "").trim()).map(o => ({ name: o.name.trim(), price: parseFloat(o.price) || 0 }));
+    return { name: p.name.trim(), unit: p.unit === "piece" ? "piece" : "total", options, tiers };
   });
   const blob = new Blob([JSON.stringify({ products }, null, 2)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
