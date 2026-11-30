@@ -2,20 +2,20 @@
   "products": [
     {
       "name": "Кубки",
-      "unit": "piece",
+      "unit": "total",
       "options": [],
       "tiers": [
         {
-          "upTo": 100,
-          "price": 80
+          "upTo": 10,
+          "price": 550
         },
         {
-          "upTo": 500,
-          "price": 55
+          "upTo": 30,
+          "price": 500
         },
         {
-          "upTo": 1000,
-          "price": 30
+          "upTo": 50,
+          "price": 400
         }
       ]
     },
@@ -35,17 +35,17 @@
         },
         {
           "upTo": 500,
-          "price": 60
+          "price": 55
         },
         {
           "upTo": 1000,
-          "price": 35
+          "price": 30
         }
       ]
     },
     {
       "name": "Брендирование продукции",
-      "unit": "piece",
+      "unit": "total",
       "options": [],
       "tiers": [
         {
