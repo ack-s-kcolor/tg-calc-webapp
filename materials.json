@@ -454,5 +454,17 @@
     "length_m": "",
     "purchase_total": "9238",
     "markup_percent": "120"
+  },
+  {
+    "name": "пленка белая GRAFIX 3640 80мкн",
+    "mode": "sqm",
+    "rate": 249.87,
+    "supplier": "Zenon",
+    "link": "https://zenonline.ru/cat/00-00002202",
+    "width_mm": "1520",
+    "height_mm": "50000",
+    "length_m": "",
+    "purchase_total": "10550",
+    "markup_percent": 80
   }
 ]
